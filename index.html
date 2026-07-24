@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>บันทึกออเดอร์รายวัน</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0e1116">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Order Tracker">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg: #0e1116;
+    --panel: #161b22;
+    --panel2: #1c2229;
+    --line: #2a313b;
+    --text: #e6e9ef;
+    --dim: #8b96a5;
+    --accent: #4da3ff;
+    --accent2: #ffb454;
+    --danger: #ff6b6b;
+    --sub: #10151c;
+    --total: #123a7a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html, body{
+    height: 100%;
+    overscroll-behavior-y: none;
+  }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family: 'Noto Sans Thai', 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+  .topbar{
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+    padding: 12px 12px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1{
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: .2px;
+    margin: 0 0 2px;
+  }
+  .sub{
+    color: var(--dim);
+    font-size: .72rem;
+    margin-bottom: 10px;
+  }
+  .controls{
+    display:flex;
+    gap:8px;
+  }
+  .controls select{ flex: 1; min-width: 0; }
+  select, input, button{
+    font-family: inherit;
+    font-size: 16px; /* prevents iOS zoom-on-focus */
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel2);
+    color: var(--text);
+    padding: 10px;
+  }
+  select:focus, input:focus{
+    outline: none;
+    border-color: var(--accent);
+  }
+  .content{
+    flex: 1;
+    padding: 10px 10px 90px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .card{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .card h2{
+    font-size: .78rem;
+    color: var(--dim);
+    font-weight: 600;
+    margin: 0 0 10px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  .form-row{
+    display:flex;
+    gap: 6px;
+    align-items: flex-end;
+  }
+  .form-row .field{
+    flex: 1;
+    min-width: 0;
+  }
+  .form-row label{
+    display:block;
+    font-size: .62rem;
+    color: var(--dim);
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .form-row input{
+    width: 100%;
+    padding: 9px 4px;
+    text-align: center;
+    font-size: 15px;
+  }
+  .add-btn{
+    flex: 0 0 auto;
+    width: 44px;
+    height: 40px;
+    background: var(--accent);
+    color: #06121f;
+    font-weight: 700;
+    border: none;
+    cursor: pointer;
+    font-size: 1.2rem;
+    border-radius: 8px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding: 0;
+  }
+  .add-btn:active{ transform: scale(0.95); }
+
+  .table-wrap{
+    border-radius: 10px;
+    border: 1px solid var(--line);
+  }
+  table{
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: .62rem;
+  }
+  th{
+    background: var(--panel2);
+    color: var(--dim);
+    font-weight: 600;
+    padding: 5px 1px;
+    text-align: center;
+    border-bottom: 1px solid var(--line);
+    white-space: normal;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+  td{
+    padding: 6px 1px;
+    text-align: center;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .day-first td{ font-weight: 600; }
+  .subtotal-row td{
+    background: var(--sub);
+    color: var(--accent2);
+    font-weight: 600;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .grand-row td{
+    background: var(--total);
+    color: #fff;
+    font-weight: 700;
+  }
+  .del-btn{
+    background: none;
+    border: none;
+    color: var(--danger);
+    font-size: .9rem;
+    cursor: pointer;
+    padding: 2px;
+    line-height: 1;
+  }
+  .empty{
+    text-align:center;
+    color: var(--dim);
+    padding: 24px 10px;
+    font-size: .82rem;
+    white-space: normal;
+  }
+  .status{
+    font-size: .72rem;
+    color: var(--dim);
+    margin-top: 8px;
+    min-height: 16px;
+  }
+  @media (min-width: 600px){
+    .content{ max-width: 720px; margin: 0 auto; width: 100%; }
+    .topbar{ padding-left: max(12px, calc((100% - 720px)/2)); padding-right: max(12px, calc((100% - 720px)/2)); }
+    table{ font-size: .8rem; }
+    th, td{ padding: 8px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>บันทึกออเดอร์รายวัน</h1>
+  <div class="sub">เพิ่มออเดอร์ในแต่ละวัน &middot; รองรับข้อมูลถึงปี 2032</div>
+  <div class="controls">
+    <select id="yearSelect"></select>
+    <select id="monthSelect"></select>
+  </div>
+</div>
+
+<div class="content">
+  <div class="card">
+    <h2>เพิ่มออเดอร์</h2>
+    <div class="form-row">
+      <div class="field">
+        <label>วันที่</label>
+        <input type="number" id="dayInput" min="1" max="31" placeholder="23" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label>รายการ</label>
+        <input type="number" id="listInput" min="0" placeholder="136" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label>Complain</label>
+        <input type="number" id="complainInput" min="0" value="0" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label>ขาด</label>
+        <input type="number" id="missingInput" min="0" value="0" inputmode="numeric">
+      </div>
+      <button class="add-btn" id="addBtn" aria-label="เพิ่มออเดอร์">+</button>
+    </div>
+    <div class="status" id="statusMsg"></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:13%">วันที่</th>
+          <th style="width:11%">order</th>
+          <th style="width:15%">รายการ</th>
+          <th style="width:13%">Complain</th>
+          <th style="width:12%">%Com</th>
+          <th style="width:12%">ขาด</th>
+          <th style="width:12%">%ขาด</th>
+          <th style="width:12%"></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="8" class="empty">กำลังโหลดข้อมูล...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const THAI_MONTHS = ["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน",
+  "กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+
+const YEAR_START = 2026;
+const YEAR_END = 2032;
+
+const yearSelect = document.getElementById('yearSelect');
+const monthSelect = document.getElementById('monthSelect');
+const tableBody = document.getElementById('tableBody');
+const statusMsg = document.getElementById('statusMsg');
+
+for (let y = YEAR_START; y <= YEAR_END; y++) {
+  const opt = document.createElement('option');
+  opt.value = y;
+  opt.textContent = y + 543; // แสดงเป็น พ.ศ. ให้คุ้นตา
+  yearSelect.appendChild(opt);
+}
+THAI_MONTHS.forEach((m, i) => {
+  const opt = document.createElement('option');
+  opt.value = i;
+  opt.textContent = m;
+  monthSelect.appendChild(opt);
+});
+
+// ตั้งค่าเริ่มต้นเป็นเดือน/ปีปัจจุบัน ถ้าอยู่ในช่วงที่รองรับ
+const now = new Date();
+yearSelect.value = (now.getFullYear() >= YEAR_START && now.getFullYear() <= YEAR_END) ? now.getFullYear() : YEAR_START;
+monthSelect.value = now.getMonth();
+
+function storageKey(year, month) {
+  return `orders:${year}-${month}`;
+}
+
+// ไฟล์นี้ใช้งานแบบสแตนด์อโลน (เช่นบน GitHub Pages) จึงใช้ localStorage ของเบราว์เซอร์
+// เพื่อเก็บข้อมูลไว้ในเครื่องผู้ใช้ ระหว่างการเปิดใช้งานแต่ละครั้ง
+const STORAGE_PREFIX = 'order-tracker:';
+const hasLocalStorage = (() => {
+  try {
+    const t = '__test__';
+    localStorage.setItem(t, '1');
+    localStorage.removeItem(t);
+    return true;
+  } catch (e) {
+    return false;
+  }
+})();
+const memoryFallback = {};
+
+if (!hasLocalStorage) {
+  const banner = document.createElement('div');
+  banner.textContent = '⚠️ เบราว์เซอร์นี้ไม่รองรับการจัดเก็บข้อมูล ข้อมูลจะหายเมื่อปิด/รีเฟรชหน้านี้';
+  banner.style.cssText = 'background:#3a2a12;color:#ffb454;font-size:.72rem;padding:8px 12px;border-bottom:1px solid var(--line);';
+  document.querySelector('.topbar').appendChild(banner);
+}
+
+async function rawGet(key) {
+  if (hasLocalStorage) {
+    const value = localStorage.getItem(STORAGE_PREFIX + key);
+    return value !== null ? { key, value } : null;
+  }
+  return memoryFallback.hasOwnProperty(key) ? { key, value: memoryFallback[key] } : null;
+}
+
+async function rawSet(key, value) {
+  if (hasLocalStorage) {
+    localStorage.setItem(STORAGE_PREFIX + key, value);
+    return { key, value };
+  }
+  memoryFallback[key] = value;
+  return { key, value };
+}
+
+async function loadEntries(year, month) {
+  try {
+    const res = await rawGet(storageKey(year, month));
+    return res ? JSON.parse(res.value) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function saveEntries(year, month, entries) {
+  try {
+    const result = await rawSet(storageKey(year, month), JSON.stringify(entries));
+    return !!result;
+  } catch (e) {
+    return false;
+  }
+}
+
+
+function showStatus(msg, isError) {
+  statusMsg.textContent = msg;
+  statusMsg.style.color = isError ? 'var(--danger)' : 'var(--dim)';
+  if (!isError) {
+    setTimeout(() => { if (statusMsg.textContent === msg) statusMsg.textContent = ''; }, 2000);
+  }
+}
+
+function pct(missing, list) {
+  if (!list) return '0.00';
+  return ((missing / list) * 100).toFixed(2);
+}
+
+async function render() {
+  const year = parseInt(yearSelect.value);
+  const month = parseInt(monthSelect.value);
+  tableBody.innerHTML = '<tr><td colspan="8" class="empty">กำลังโหลดข้อมูล...</td></tr>';
+
+  const entries = await loadEntries(year, month);
+
+  if (entries.length === 0) {
+    tableBody.innerHTML = '<tr><td colspan="8" class="empty">ยังไม่มีข้อมูลในเดือนนี้ เพิ่มออเดอร์ด้านบนได้เลย</td></tr>';
+    return;
+  }
+
+  // เรียงตามวันที่ แล้ว group ตามวัน เพื่อคำนวณเลข order ในแต่ละวันใหม่
+  const byDay = {};
+  entries.forEach(e => {
+    if (!byDay[e.day]) byDay[e.day] = [];
+    byDay[e.day].push(e);
+  });
+  const sortedDays = Object.keys(byDay).map(Number).sort((a, b) => a - b);
+
+  let rowsHtml = '';
+  let grandList = 0, grandComplain = 0, grandMissing = 0;
+
+  sortedDays.forEach(day => {
+    const dayEntries = byDay[day];
+    let dayList = 0, dayComplain = 0, dayMissing = 0;
+
+    dayEntries.forEach((e, idx) => {
+      dayList += Number(e.list) || 0;
+      dayComplain += Number(e.complain) || 0;
+      dayMissing += Number(e.missing) || 0;
+
+      rowsHtml += `<tr class="${idx === 0 ? 'day-first' : ''}">
+        <td>${idx === 0 ? day : ''}</td>
+        <td>${idx + 1}</td>
+        <td>${e.list}</td>
+        <td>${e.complain || ''}</td>
+        <td>${pct(e.complain, e.list)}</td>
+        <td>${e.missing || ''}</td>
+        <td></td>
+        <td><button class="del-btn" data-id="${e.id}" aria-label="ลบ">✕</button></td>
+      </tr>`;
+    });
+
+    rowsHtml += `<tr class="subtotal-row">
+      <td colspan="2">รวมวันที่ ${day}</td>
+      <td>${dayList}</td>
+      <td>${dayComplain}</td>
+      <td>${pct(dayComplain, dayList)}</td>
+      <td>${dayMissing}</td>
+      <td>${pct(dayMissing, dayList)}</td>
+      <td></td>
+    </tr>`;
+
+    grandList += dayList;
+    grandComplain += dayComplain;
+    grandMissing += dayMissing;
+  });
+
+  rowsHtml += `<tr class="grand-row">
+    <td colspan="2">รวมเดือน ${THAI_MONTHS[month]}</td>
+    <td>${grandList}</td>
+    <td>${grandComplain}</td>
+    <td>${pct(grandComplain, grandList)}</td>
+    <td>${grandMissing}</td>
+    <td>${pct(grandMissing, grandList)}</td>
+    <td></td>
+  </tr>`;
+
+  tableBody.innerHTML = rowsHtml;
+
+  tableBody.querySelectorAll('.del-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      const current = await loadEntries(year, month);
+      const updated = current.filter(e => e.id !== id);
+      await saveEntries(year, month, updated);
+      render();
+    });
+  });
+}
+
+document.getElementById('addBtn').addEventListener('click', async () => {
+  const year = parseInt(yearSelect.value);
+  const month = parseInt(monthSelect.value);
+  const day = parseInt(document.getElementById('dayInput').value);
+  const list = parseInt(document.getElementById('listInput').value);
+  const complain = parseInt(document.getElementById('complainInput').value) || 0;
+  const missing = parseInt(document.getElementById('missingInput').value) || 0;
+
+  if (!day || day < 1 || day > 31) {
+    showStatus('กรุณาระบุวันที่ให้ถูกต้อง (1-31)', true);
+    return;
+  }
+  if (isNaN(list) || list < 0) {
+    showStatus('กรุณาระบุจำนวนรายการ', true);
+    return;
+  }
+
+  const entry = {
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
+    day, list, complain, missing
+  };
+
+  try {
+    const current = await loadEntries(year, month);
+    current.push(entry);
+    const ok = await saveEntries(year, month, current);
+    if (!ok) {
+      showStatus('บันทึกไม่สำเร็จ ลองอีกครั้ง', true);
+      return;
+    }
+    document.getElementById('listInput').value = '';
+    document.getElementById('complainInput').value = '0';
+    document.getElementById('missingInput').value = '0';
+    showStatus('เพิ่มออเดอร์เรียบร้อย');
+    render();
+  } catch (e) {
+    showStatus('เกิดข้อผิดพลาด ลองอีกครั้ง', true);
+  }
+});
+
+yearSelect.addEventListener('change', render);
+monthSelect.addEventListener('change', render);
+
+render();
+
+// ลงทะเบียน Service Worker เพื่อให้แอปใช้งานได้แบบ offline และติดตั้งเป็นแอปบนหน้าจอโฮมได้
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.error('Service worker registration failed:', err);
+    });
+  });
+}
+</script>
+</body>
+</html>

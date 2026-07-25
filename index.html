@@ -178,6 +178,12 @@
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
   }
+  .subtotal-row{
+    cursor: pointer;
+  }
+  .subtotal-row:active td{
+    background: #182130;
+  }
   .grand-row td{
     background: var(--total);
     color: #fff;
@@ -370,17 +376,16 @@ function showStatus(msg, isError) {
   }
 }
 
+let currentEntries = [];
+let expandedDay = null; // มีวันที่เปิดดูรายละเอียดได้ทีละวันเท่านั้น (accordion)
+
 function pct(missing, list) {
   if (!list) return '0.00';
   return ((missing / list) * 100).toFixed(2);
 }
 
-async function render() {
-  const year = parseInt(yearSelect.value);
-  const month = parseInt(monthSelect.value);
-  tableBody.innerHTML = '<tr><td colspan="8" class="empty">กำลังโหลดข้อมูล...</td></tr>';
-
-  const entries = await loadEntries(year, month);
+function renderTable(year, month) {
+  const entries = currentEntries;
 
   if (entries.length === 0) {
     tableBody.innerHTML = '<tr><td colspan="8" class="empty">ยังไม่มีข้อมูลในเดือนนี้ เพิ่มออเดอร์ด้านบนได้เลย</td></tr>';
@@ -395,32 +400,42 @@ async function render() {
   });
   const sortedDays = Object.keys(byDay).map(Number).sort((a, b) => a - b);
 
+  // ถ้ายังไม่ได้เปิดวันไหนไว้ หรือวันที่เปิดอยู่ไม่มีข้อมูลแล้ว ให้เปิดวันล่าสุดอัตโนมัติ
+  if (expandedDay === null || !sortedDays.includes(expandedDay)) {
+    expandedDay = sortedDays[sortedDays.length - 1];
+  }
+
   let rowsHtml = '';
   let grandList = 0, grandComplain = 0, grandMissing = 0;
 
   sortedDays.forEach(day => {
     const dayEntries = byDay[day];
     let dayList = 0, dayComplain = 0, dayMissing = 0;
+    const isOpen = day === expandedDay;
 
-    dayEntries.forEach((e, idx) => {
+    dayEntries.forEach((e) => {
       dayList += Number(e.list) || 0;
       dayComplain += Number(e.complain) || 0;
       dayMissing += Number(e.missing) || 0;
-
-      rowsHtml += `<tr class="${idx === 0 ? 'day-first' : ''}">
-        <td>${idx === 0 ? day : ''}</td>
-        <td>${idx + 1}</td>
-        <td>${e.list}</td>
-        <td>${e.complain || ''}</td>
-        <td>${pct(e.complain, e.list)}</td>
-        <td>${e.missing || ''}</td>
-        <td></td>
-        <td><button class="del-btn" data-id="${e.id}" aria-label="ลบ">✕</button></td>
-      </tr>`;
     });
 
-    rowsHtml += `<tr class="subtotal-row">
-      <td colspan="2">รวมวันที่ ${day}</td>
+    if (isOpen) {
+      dayEntries.forEach((e, idx) => {
+        rowsHtml += `<tr class="${idx === 0 ? 'day-first' : ''}">
+          <td>${idx === 0 ? day : ''}</td>
+          <td>${idx + 1}</td>
+          <td>${e.list}</td>
+          <td>${e.complain || ''}</td>
+          <td>${pct(e.complain, e.list)}</td>
+          <td>${e.missing || ''}</td>
+          <td></td>
+          <td><button class="del-btn" data-id="${e.id}" aria-label="ลบ">✕</button></td>
+        </tr>`;
+      });
+    }
+
+    rowsHtml += `<tr class="subtotal-row" data-day="${day}">
+      <td colspan="2">${isOpen ? '▾' : '▸'} วันที่ ${day}</td>
       <td>${dayList}</td>
       <td>${dayComplain}</td>
       <td>${pct(dayComplain, dayList)}</td>
@@ -446,15 +461,34 @@ async function render() {
 
   tableBody.innerHTML = rowsHtml;
 
-  tableBody.querySelectorAll('.del-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.getAttribute('data-id');
-      const current = await loadEntries(year, month);
-      const updated = current.filter(e => e.id !== id);
-      await saveEntries(year, month, updated);
-      render();
+  tableBody.querySelectorAll('.subtotal-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const day = Number(row.getAttribute('data-day'));
+      // แตะวันที่เปิดอยู่ซ้ำ = ยุบเก็บ, แตะวันอื่น = เปิดวันนั้นแทน (วันก่อนหน้ายุบอัตโนมัติ)
+      expandedDay = (expandedDay === day) ? null : day;
+      renderTable(year, month);
     });
   });
+
+  tableBody.querySelectorAll('.del-btn').forEach(btn => {
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const id = btn.getAttribute('data-id');
+      const updated = currentEntries.filter(e => e.id !== id);
+      await saveEntries(year, month, updated);
+      currentEntries = updated;
+      renderTable(year, month);
+    });
+  });
+}
+
+async function render() {
+  const year = parseInt(yearSelect.value);
+  const month = parseInt(monthSelect.value);
+  tableBody.innerHTML = '<tr><td colspan="8" class="empty">กำลังโหลดข้อมูล...</td></tr>';
+
+  currentEntries = await loadEntries(year, month);
+  renderTable(year, month);
 }
 
 document.getElementById('addBtn').addEventListener('click', async () => {
@@ -491,14 +525,15 @@ document.getElementById('addBtn').addEventListener('click', async () => {
     document.getElementById('complainInput').value = '0';
     document.getElementById('missingInput').value = '0';
     showStatus('เพิ่มออเดอร์เรียบร้อย');
+    expandedDay = day; // เปิดวันที่เพิ่งเพิ่มข้อมูล วันอื่นจะยุบอัตโนมัติ
     render();
   } catch (e) {
     showStatus('เกิดข้อผิดพลาด ลองอีกครั้ง', true);
   }
 });
 
-yearSelect.addEventListener('change', render);
-monthSelect.addEventListener('change', render);
+yearSelect.addEventListener('change', () => { expandedDay = null; render(); });
+monthSelect.addEventListener('change', () => { expandedDay = null; render(); });
 
 render();
 
